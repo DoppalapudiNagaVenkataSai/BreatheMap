@@ -359,22 +359,12 @@ function initLocationBar() {
 
 function initSettings() {
   const scaleSelect = document.getElementById("scale-select");
-  const sensitiveToggle = document.getElementById("sensitive-toggle");
 
   const savedScale = state.get(KEYS.SCALE, "naqi");
   if (scaleSelect) {
     scaleSelect.value = savedScale;
     scaleSelect.addEventListener("change", (e) => {
       state.set(KEYS.SCALE, e.target.value);
-      emitChange();
-    });
-  }
-
-  const savedSensitive = state.get(KEYS.SENSITIVE, false);
-  if (sensitiveToggle) {
-    sensitiveToggle.checked = savedSensitive;
-    sensitiveToggle.addEventListener("change", (e) => {
-      state.set(KEYS.SENSITIVE, e.target.checked);
       emitChange();
     });
   }
