@@ -17,8 +17,14 @@ class InMemorySlidingWindowLimiter:
         now = time.monotonic()
         cutoff = now - window_seconds
 
+        if len(self._history) > 1000:
+            stale = [k for k, vals in self._history.items() if not vals or vals[-1] <= cutoff]
+            for stale_key in stale:
+                self._history.pop(stale_key, None)
+
         timestamps = [ts for ts in self._history[key] if ts > cutoff]
         if len(timestamps) >= max_requests:
+            self._history[key] = timestamps
             raise RateLimitedError()
 
         timestamps.append(now)

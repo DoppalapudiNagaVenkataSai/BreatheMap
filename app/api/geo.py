@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query, Request
 
 from app.config import Settings
-from app.dependencies import get_app_settings, get_http_client
+from app.dependencies import get_app_settings, get_http_client, is_demo_request
 from app.providers.demo import DemoProvider
 from app.providers.photon import CompositeGeocodeProvider
 
@@ -16,7 +16,7 @@ _COORD_RE = re.compile(r"^\s*([+-]?\d+(?:\.\d+)?)\s*,\s*([+-]?\d+(?:\.\d+)?)\s*$
 
 def get_geo_provider(request: Request, settings: Settings = Depends(get_app_settings)) -> Any:
     """Select between demo and live composite geocoding provider."""
-    is_demo = request.headers.get("X-BreatheMap-Demo") == "true" or settings.DEMO_MODE == "force"
+    is_demo = is_demo_request(request, settings)
     if is_demo:
         return DemoProvider()
     client = get_http_client(request)

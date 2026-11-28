@@ -96,9 +96,16 @@ function handleIncomingQueryParams() {
   }
 }
 
+function getSensitiveGroups() {
+  const raw = state.get(KEYS.SENSITIVE, []);
+  if (Array.isArray(raw)) return raw;
+  if (raw === true) return ["child"];
+  return [];
+}
+
 function syncContextChips() {
   const loc = state.get(KEYS.LOCATION, DEFAULT_LOCATION);
-  const sens = state.get(KEYS.SENSITIVE, []);
+  const sens = getSensitiveGroups();
 
   const locBtn = document.getElementById("chip-ctx-loc");
   const timeBtn = document.getElementById("chip-ctx-time");
@@ -142,7 +149,7 @@ function bindContextChipEditors() {
     syncContextChips();
   });
   document.getElementById("chip-ctx-sens")?.addEventListener("click", () => {
-    const sens = state.get(KEYS.SENSITIVE, []);
+    const sens = getSensitiveGroups();
     state.set(KEYS.SENSITIVE, sens.length > 0 ? [] : ["child"]);
     window.dispatchEvent(new CustomEvent("bm:contextchange"));
     syncContextChips();
@@ -194,7 +201,7 @@ async function sendAssistantMessage(message) {
 
   const loc = state.get(KEYS.LOCATION, DEFAULT_LOCATION);
   const scale = state.get(KEYS.SCALE, "naqi");
-  const sensitive = state.get(KEYS.SENSITIVE, []);
+  const sensitive = getSensitiveGroups();
   const isDemo = state.get(KEYS.DEMO, false);
 
   const effectiveOrigin = localCtx.origin || loc;
@@ -370,7 +377,7 @@ function appendAssistantBubble(data) {
 
 function handleChipClick(chip) {
   if (chip.action === "enable_sensitive" && chip.value) {
-    const current = state.get(KEYS.SENSITIVE, []);
+    const current = getSensitiveGroups();
     if (!current.includes(chip.value)) {
       state.set(KEYS.SENSITIVE, [...current, chip.value]);
       window.dispatchEvent(new CustomEvent("bm:contextchange"));

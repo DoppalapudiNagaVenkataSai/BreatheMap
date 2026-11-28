@@ -34,3 +34,12 @@ def get_http_client(request: Request) -> httpx.AsyncClient:
 def get_store(request: Request) -> StoreProtocol:
     """Dependency returning storage backend."""
     return cast(StoreProtocol, request.app.state.store)
+
+
+def is_demo_request(request: Request, settings: Settings) -> bool:
+    """Return True if the request should use read-only demo fixtures."""
+    if settings.DEMO_MODE == "off":
+        return False
+    return (
+        request.headers.get("X-BreatheMap-Demo") in ("true", "1") or settings.DEMO_MODE == "force"
+    )

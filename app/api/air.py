@@ -5,7 +5,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query, Request
 
 from app.config import Settings
-from app.dependencies import get_app_settings, get_http_client, get_store
+from app.dependencies import get_app_settings, get_http_client, get_store, is_demo_request
 from app.domain.models import LatLon, Scale
 from app.providers.demo import DemoProvider
 from app.providers.open_meteo_air import OpenMeteoAirAdapter
@@ -19,9 +19,7 @@ def get_air_service(
     request: Request, settings: Settings = Depends(get_app_settings)
 ) -> tuple[AirService, bool]:
     """Construct AirService with appropriate live or demo provider."""
-    is_demo = (
-        request.headers.get("X-BreatheMap-Demo") in ("true", "1") or settings.DEMO_MODE == "force"
-    )
+    is_demo = is_demo_request(request, settings)
     store = get_store(request)
 
     if is_demo:

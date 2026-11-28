@@ -1,7 +1,7 @@
 """AI Assistant chat endpoint (Section 13)."""
 
 from datetime import UTC, datetime
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -11,7 +11,7 @@ from app.config import Settings
 from app.constants import API_RATE_LIMIT_PER_MINUTE
 from app.core.rate_limit import limiter
 from app.core.security import get_client_ip, hash_subject, verify_same_origin
-from app.dependencies import get_app_settings, get_http_client, get_store
+from app.dependencies import get_app_settings, get_http_client, get_store, is_demo_request
 from app.providers.demo import DemoProvider
 from app.providers.open_meteo_air import OpenMeteoAirAdapter
 from app.providers.open_meteo_weather import OpenMeteoWeatherAdapter
@@ -34,7 +34,9 @@ class AssistantChatRequest(BaseModel):
 
     message: str = Field(..., min_length=1, max_length=500)
     context: dict[str, Any] = Field(default_factory=dict)
-    recent_turns: list[str] = Field(default_factory=list, max_length=6)
+    recent_turns: list[Annotated[str, Field(min_length=1, max_length=500)]] = Field(
+        default_factory=list, max_length=6
+    )
 
 
 def get_gemini_client(settings: Settings = Depends(get_app_settings)) -> GeminiClient:
@@ -50,9 +52,7 @@ def get_assistant_service(
     gemini_client: GeminiClient = Depends(get_gemini_client),
 ) -> tuple[AssistantService, bool]:
     """Construct AssistantService wired with live or demo deterministic providers."""
-    is_demo = (
-        request.headers.get("X-BreatheMap-Demo") in ("true", "1") or settings.DEMO_MODE == "force"
-    )
+    is_demo = is_demo_request(request, settings)
     store = get_store(request)
 
     if is_demo:

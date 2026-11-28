@@ -15,7 +15,7 @@ from app.constants import (
 )
 from app.core.rate_limit import limiter
 from app.core.security import get_client_ip, hash_subject, verify_same_origin
-from app.dependencies import get_app_settings, get_store
+from app.dependencies import get_app_settings, get_store, is_demo_request
 from app.services.report_service import ReportService
 
 router = APIRouter(prefix="/api/v1", tags=["reports"])
@@ -32,13 +32,6 @@ class CreateReportRequest(BaseModel):
     lon: float = Field(..., ge=-180.0, le=180.0)
     user_lat: float = Field(..., ge=-90.0, le=90.0)
     user_lon: float = Field(..., ge=-180.0, le=180.0)
-
-
-def _is_demo_request(request: Request, settings: Settings) -> bool:
-    """Determine whether the request should use read-only demo data."""
-    return (
-        request.headers.get("X-BreatheMap-Demo") in ("true", "1") or settings.DEMO_MODE == "force"
-    )
 
 
 def _meta_envelope(is_demo: bool, warnings: list[str] | None = None) -> dict[str, Any]:
@@ -70,7 +63,7 @@ async def get_nearby_reports(
         f"api:{hash_subject(ip, settings.APP_SECRET)}", API_RATE_LIMIT_PER_MINUTE, 60
     )
 
-    is_demo = _is_demo_request(request, settings)
+    is_demo = is_demo_request(request, settings)
     service = ReportService(get_store(request))
     reports, warnings = await service.list_nearby(
         lat=lat,
@@ -98,7 +91,7 @@ async def create_report(
     reporter_hash = hash_subject(ip, settings.APP_SECRET)
     limiter.check_and_record(f"api:{reporter_hash}", API_RATE_LIMIT_PER_MINUTE, 60)
 
-    is_demo = _is_demo_request(request, settings)
+    is_demo = is_demo_request(request, settings)
     service = ReportService(get_store(request))
     result = await service.create_report(
         category=body.category,
@@ -128,7 +121,7 @@ async def confirm_report(
     reporter_hash = hash_subject(ip, settings.APP_SECRET)
     limiter.check_and_record(f"api:{reporter_hash}", API_RATE_LIMIT_PER_MINUTE, 60)
 
-    is_demo = _is_demo_request(request, settings)
+    is_demo = is_demo_request(request, settings)
     service = ReportService(get_store(request))
     result = await service.confirm_report(
         report_id=report_id,
@@ -153,7 +146,7 @@ async def flag_report(
     reporter_hash = hash_subject(ip, settings.APP_SECRET)
     limiter.check_and_record(f"api:{reporter_hash}", API_RATE_LIMIT_PER_MINUTE, 60)
 
-    is_demo = _is_demo_request(request, settings)
+    is_demo = is_demo_request(request, settings)
     service = ReportService(get_store(request))
     result = await service.flag_report(
         report_id=report_id,

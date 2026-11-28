@@ -82,9 +82,13 @@ def verify_same_origin(request: Request, settings: Settings) -> None:
     """Enforce same origin for state-changing POST requests."""
     origin = request.headers.get("origin")
     if not origin:
-        if settings.APP_ENV == "test":
+        referer = request.headers.get("referer")
+        if referer:
+            origin = referer
+        elif settings.APP_ENV == "production":
+            raise ForbiddenOriginError()
+        else:
             return
-        return
 
     host = request.headers.get("host")
     if not host:

@@ -64,23 +64,52 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             await res
 
 
+def _payload_too_large_response() -> JSONResponse:
+    return JSONResponse(
+        status_code=413,
+        content={
+            "error": {
+                "code": "PAYLOAD_TOO_LARGE",
+                "message": (f"Payload exceeds maximum allowed size of {MAX_JSON_BODY_BYTES} bytes"),
+            }
+        },
+    )
+
+
 async def body_size_limit_middleware(
     request: Request, call_next: Callable[[Request], Any]
 ) -> JSONResponse:
     """Enforce max request body size of 16 KB for JSON payloads."""
     content_length = request.headers.get("content-length")
-    if content_length and int(content_length) > MAX_JSON_BODY_BYTES:
-        return JSONResponse(
-            status_code=413,
-            content={
-                "error": {
-                    "code": "PAYLOAD_TOO_LARGE",
-                    "message": (
-                        f"Payload exceeds maximum allowed size of {MAX_JSON_BODY_BYTES} bytes"
-                    ),
-                }
-            },
-        )
+    if content_length is not None:
+        try:
+            parsed_length = int(content_length)
+        except ValueError:
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "error": {
+                        "code": "INVALID_CONTENT_LENGTH",
+                        "message": "Invalid Content-Length header.",
+                    }
+                },
+            )
+        if parsed_length < 0:
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "error": {
+                        "code": "INVALID_CONTENT_LENGTH",
+                        "message": "Invalid Content-Length header.",
+                    }
+                },
+            )
+        if parsed_length > MAX_JSON_BODY_BYTES:
+            return _payload_too_large_response()
+    elif request.method in ("POST", "PUT", "PATCH"):
+        body = await request.body()
+        if len(body) > MAX_JSON_BODY_BYTES:
+            return _payload_too_large_response()
     return await call_next(request)  # type: ignore[no-any-return]
 
 

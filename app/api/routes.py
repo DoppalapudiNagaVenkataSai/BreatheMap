@@ -10,7 +10,7 @@ from app.config import Settings
 from app.constants import ROUTE_COMPARE_PER_HOUR
 from app.core.rate_limit import limiter
 from app.core.security import get_client_ip, hash_subject, verify_same_origin
-from app.dependencies import get_app_settings, get_http_client, get_store
+from app.dependencies import get_app_settings, get_http_client, get_store, is_demo_request
 from app.domain.models import LatLon, Mode, Scale, SensitiveGroup, SortOption
 from app.providers.demo import DemoProvider
 from app.providers.open_meteo_air import OpenMeteoAirAdapter
@@ -46,9 +46,7 @@ def get_route_service(
     request: Request, settings: Settings = Depends(get_app_settings)
 ) -> tuple[RouteService, bool]:
     """Construct RouteService with live or demo providers."""
-    is_demo = (
-        request.headers.get("X-BreatheMap-Demo") in ("true", "1") or settings.DEMO_MODE == "force"
-    )
+    is_demo = is_demo_request(request, settings)
     store = get_store(request)
 
     if is_demo:

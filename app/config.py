@@ -3,8 +3,10 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_DEFAULT_DEV_SECRET = "dev-secret-key-at-least-32-chars-long-here"  # noqa: S105
 
 
 class Settings(BaseSettings):
@@ -17,7 +19,7 @@ class Settings(BaseSettings):
     )
 
     APP_ENV: Literal["development", "production", "test"] = "development"
-    APP_SECRET: str = Field(default="dev-secret-key-at-least-32-chars-long-here")
+    APP_SECRET: str = Field(default=_DEFAULT_DEV_SECRET)
     LOG_LEVEL: str = "INFO"
     STORE_BACKEND: Literal["memory", "firestore"] = "memory"
     DEMO_MODE: Literal["off", "allow", "force"] = "allow"
@@ -43,6 +45,12 @@ class Settings(BaseSettings):
         if len(v) < 32:
             raise ValueError("APP_SECRET must be at least 32 characters long")
         return v
+
+    @model_validator(mode="after")
+    def validate_production_secret(self) -> "Settings":
+        if self.APP_ENV == "production" and self.APP_SECRET == _DEFAULT_DEV_SECRET:
+            raise ValueError("APP_SECRET must be overridden in production")
+        return self
 
 
 @lru_cache(maxsize=1)
