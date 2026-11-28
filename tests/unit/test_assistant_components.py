@@ -12,7 +12,7 @@ from app.assistant.facts import (
     extract_allowed_numbers,
 )
 from app.assistant.fallback import build_quick_reply
-from app.assistant.gemini_client import AssistantDraft
+from app.assistant.gemini_client import AssistantDraft, FakeGeminiClient, RealGeminiClient
 from app.assistant.intents import Intent
 from app.assistant.quota import QuotaManager
 from app.assistant.validator import validate_draft
@@ -178,3 +178,65 @@ async def test_quota_manager_limits_and_e36_fallback() -> None:
     qm_fail = QuotaManager(FailingCounterStore(), settings)
     ok_fb, _ = await qm_fail.can_use_ai("u1", now=now)
     assert ok_fb is True
+
+
+@pytest.mark.asyncio
+async def test_fake_and_real_gemini_client_paths(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_default = FakeGeminiClient()
+    draft, err = await fake_default.generate("hi")
+    assert err is None and draft is not None and fake_default.call_count == 1
+
+    fake_handler = FakeGeminiClient(handler=lambda _txt: (None, "custom_err"))
+    draft_h, err_h = await fake_handler.generate("hi")
+    assert draft_h is None and err_h == "custom_err"
+
+    class _Resp:
+        def __init__(self, text: str) -> None:
+            self.text = text
+
+    valid_json = (
+        '{"summary":"S","recommendation":"R","reasons":[],"caveats":[],"used_fact_ids":["F1"]}'
+    )
+
+    class _FakeModels:
+        def __init__(self, outcomes: list[object]) -> None:
+            self._outcomes = outcomes
+            self.calls: list[str] = []
+
+        async def generate_content(self, *, model: str, **_kwargs: object) -> object:
+            self.calls.append(model)
+            outcome = self._outcomes.pop(0)
+            if isinstance(outcome, BaseException):
+                raise outcome
+            return outcome
+
+    def _make_client(outcomes: list[object], model: str = "gemini-3.8-flash") -> RealGeminiClient:
+        client = RealGeminiClient(api_key="test-key", model=model)
+        fake_models = _FakeModels(outcomes)
+
+        class _Aio:
+            models = fake_models
+
+        class _Client:
+            aio = _Aio()
+
+        monkeypatch.setattr(client, "_client", _Client())
+        return client
+
+    c_ok = _make_client([_Resp(valid_json)])
+    d_ok, e_ok = await c_ok.generate("prompt")
+    assert e_ok is None and d_ok is not None and d_ok.summary == "S"
+
+    c_fb = _make_client([RuntimeError("404 model not found"), _Resp(valid_json)])
+    d_fb, e_fb = await c_fb.generate("prompt")
+    assert e_fb is None and d_fb is not None
+
+    c_fb_to = _make_client([RuntimeError("404 not found"), TimeoutError()])
+    assert await c_fb_to.generate("prompt") == (None, "gemini_timeout")
+
+    c_fb_err = _make_client([RuntimeError("404 not found"), RuntimeError("429 quota exceeded")])
+    assert await c_fb_err.generate("prompt") == (None, "gemini_rate_limited")
+
+    assert await _make_client([TimeoutError()]).generate("p") == (None, "gemini_timeout")
+    assert await _make_client([_Resp("not-json")]).generate("p") == (None, "gemini_invalid_json")
+    assert await _make_client([RuntimeError("boom")]).generate("p") == (None, "gemini_error")

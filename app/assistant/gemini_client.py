@@ -51,6 +51,12 @@ class RealGeminiClient:
         )
         return response.text or ""
 
+    async def _generate_with_model(
+        self, model_name: str, user_content: str, config: types.GenerateContentConfig
+    ) -> AssistantDraft:
+        raw_text = await self._call_model(model_name, user_content, config)
+        return AssistantDraft.model_validate_json(raw_text)
+
     async def generate(self, user_content: str) -> tuple[AssistantDraft | None, str | None]:
         """Perform an async generate_content call with structured output."""
         config = types.GenerateContentConfig(
@@ -61,21 +67,19 @@ class RealGeminiClient:
             max_output_tokens=2048,
         )
         try:
-            raw_text = await self._call_model(self._model, user_content, config)
-            draft = AssistantDraft.model_validate_json(raw_text)
-            return draft, None
+            return await self._generate_with_model(self._model, user_content, config), None
         except TimeoutError:
             return None, "gemini_timeout"
         except Exception as exc:
             msg = str(exc).lower()
-            if (
-                self._model != "gemini-2.5-flash"
-                and ("not found" in msg or "404" in msg or "not supported" in msg)
+            if self._model != "gemini-2.5-flash" and (
+                "not found" in msg or "404" in msg or "not supported" in msg
             ):
                 try:
-                    raw_text = await self._call_model("gemini-2.5-flash", user_content, config)
-                    draft = AssistantDraft.model_validate_json(raw_text)
-                    return draft, None
+                    return (
+                        await self._generate_with_model("gemini-2.5-flash", user_content, config),
+                        None,
+                    )
                 except TimeoutError:
                     return None, "gemini_timeout"
                 except Exception as fb_exc:
